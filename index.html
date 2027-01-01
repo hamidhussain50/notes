@@ -189,7 +189,8 @@ dialog .bdy{overflow:auto;padding:8px 22px 24px}dialog h3{font-size:16px;margin:
 [data-style=color] .cal .dy.t>b{background:var(--pen)}[data-style=color] #lock{background:#ffe27a}[data-style=color] #lock::before{background:#e84393}[data-style=color] #lock .in{background:#fff}[data-style=color][data-theme=dark] #lock{background:#201f5c}[data-style=color][data-theme=dark] #lock .in{background:#14143f}[data-style=color] #lock .seg{background:rgba(0,0,0,.08)}
 
 @media(max-width:1080px){#app,#app.page{grid-template-columns:0 300px minmax(0,1fr)}#app.page{grid-template-columns:0 0 minmax(0,1fr)}
- #side{position:fixed;inset:0 auto 0 0;width:min(290px,84vw);z-index:60;transform:translateX(-102%);visibility:hidden;transition:transform .2s,visibility .2s}.drawer #side{transform:none;visibility:visible;box-shadow:var(--shade)}.drawer::after{content:'';position:fixed;inset:0;background:rgba(15,18,28,.42);z-index:55}.md{display:inline-grid}}
+ #side{position:fixed;inset:0 auto 0 0;width:min(290px,84vw);z-index:60;transform:translateX(-102%);visibility:hidden;transition:transform .2s,visibility .2s}.drawer #side{transform:none;visibility:visible;box-shadow:var(--shade)}.drawer::after{content:'';position:fixed;inset:0;background:rgba(15,18,28,.42);z-index:55}#app.sliding #side{transition:none;visibility:visible;box-shadow:var(--shade)}#app.sliding::after{content:'';position:fixed;inset:0;background:rgba(15,18,28,.42);z-index:55;opacity:var(--op,0)}
+ #list,#main,#side,#app::after{touch-action:pan-y pinch-zoom}#side{overscroll-behavior:contain}.md{display:inline-grid}}
 @media(max-width:720px){#app,#app.page,#app.focus{display:block}#list,#main{position:absolute;inset:0}#list{border:0}[data-pane=list] #main{visibility:hidden}[data-pane=main] #list{visibility:hidden}
  .sheet{padding:18px 18px 50vh 32px}.sheet::before{left:16px}#title{font-size:28px}
  .nb{padding:6px 6px}.nb .dsk{display:none}.ib{width:42px;height:42px}
@@ -915,6 +916,20 @@ const dropT=e=>e.dataTransfer?.types.includes('text/x-note')&&e.target.closest?.
 $('#nav').addEventListener('dragover',e=>{const t=dropT(e);$$('.nv.drop').forEach(x=>x!==t&&x.classList.remove('drop'));if(t){e.preventDefault();t.classList.add('drop')}});$('#nav').addEventListener('dragleave',()=>$$('.nv.drop').forEach(x=>x.classList.remove('drop')));
 $('#nav').addEventListener('drop',e=>{const t=dropT(e);if(!t)return;e.preventDefault();flush();const n=note(e.dataTransfer.getData('text/x-note')),v=t.dataset.v;t.classList.remove('drop');if(!n)return;if(v==='trash')return trashNotes([n.id]);if(v==='book'||v==='none')n.book=t.dataset.id;if(v==='arch')n.arch=1;if(v==='fav')n.fav=1;if(v==='tag')n.tags=[...new Set([...(n.tags||[]),t.dataset.id])];touch(n);refresh();if(S.open===n.id)renderNote();toast('Moved')});
 let lp;$('#list').addEventListener('touchstart',e=>{const n=e.target.closest('.nt');if(!n||S.sel)return;lp=setTimeout(()=>{S.sel=new Set([n.dataset.id]);renderItems();$('#list').addEventListener('click',x=>{x.stopPropagation();x.preventDefault()},{once:true,capture:true})},550)},{passive:true});['touchend','touchmove','touchcancel'].forEach(t=>$('#list').addEventListener(t,()=>clearTimeout(lp),{passive:true}));
+/* phone and tablet: swipe right to bring in the side menu, left to put it away. The menu follows the finger. */
+{const narrow=matchMedia('(max-width:1080px)'),side=$('#side');let g=null;
+ const drop=()=>{if(!g)return;const on=g.on;g=null;if(on){app.classList.remove('sliding');side.style.transform='';app.style.removeProperty('--op')}};
+ app.addEventListener('touchstart',e=>{drop();if(!narrow.matches||e.touches.length>1||DR)return;const t=e.touches[0],open=app.classList.contains('drawer');
+  // a strip that scrolls sideways keeps its own swipe unless it is already at its start
+  let strip=false;if(!open)for(let n=e.target;n&&n!==app;n=n.parentElement){if(n.scrollWidth>n.clientWidth+2&&/auto|scroll/.test(getComputedStyle(n).overflowX)&&n.scrollLeft>1){strip=true;break}}
+  if(strip||e.target.closest?.('audio,.grip'))return;if(!open&&!getSelection().isCollapsed&&e.target.closest?.('#ed'))return;
+  g={x:t.clientX,y:t.clientY,t:e.timeStamp,open,on:false,w:side.offsetWidth,lx:t.clientX,lt:e.timeStamp,v:0}},{passive:true});
+ app.addEventListener('touchmove',e=>{if(!g)return;if(e.touches.length>1||DR)return drop();const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
+  if(!g.on){if(Math.abs(dx)<10&&Math.abs(dy)<10)return;if(Math.abs(dx)<Math.abs(dy)*1.3||(g.open?dx>0:dx<0)||e.timeStamp-g.t>350)return void(g=null);g.on=true;g.x=t.clientX;if(!g.open)document.activeElement?.blur?.();app.classList.add('sliding')}
+  if(e.cancelable)e.preventDefault();const p=Math.max(0,Math.min(g.w,(g.open?g.w:0)+t.clientX-g.x));g.p=p;const dt=e.timeStamp-g.lt;if(dt>0)g.v=.6*(t.clientX-g.lx)/dt+.4*g.v;g.lx=t.clientX;g.lt=e.timeStamp;
+  side.style.transform=`translateX(${p-g.w}px)`;app.style.setProperty('--op',(p/g.w).toFixed(3))},{passive:false});
+ const end=e=>{if(!g)return;if(g.on){const v=e.timeStamp-g.lt>90?0:g.v,open=e.type==='touchcancel'?g.open:v>.25?true:v<-.25?false:(g.p??(g.open?g.w:0))>g.w*(g.open?.65:.35);app.classList.toggle('drawer',open);if(e.cancelable)e.preventDefault()}drop()};
+ app.addEventListener('touchend',end,{passive:false});app.addEventListener('touchcancel',end)}
 const vv=window.visualViewport,kbH=()=>vv?Math.max(0,innerHeight-vv.height-vv.offsetTop):0;const kbd=()=>{const k=kbH();document.documentElement.style.setProperty('--kb',k+'px');document.documentElement.style.setProperty('--sb',k>60?'0px':'env(safe-area-inset-bottom)')};vv?.addEventListener('resize',kbd);vv?.addEventListener('scroll',kbd);
 addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')&&!e.target.closest?.('#ed'))e.preventDefault()});addEventListener('drop',e=>{if(e.dataTransfer.files.length&&!e.target.closest?.('#ed')){e.preventDefault();if(KEY)importNotes([...e.dataTransfer.files].filter(f=>/\.(md|markdown|txt|html?|json)$/i.test(f.name)))}});
 let idle=Date.now();['pointerdown','keydown','scroll','touchstart'].forEach(t=>addEventListener(t,()=>idle=Date.now(),{passive:true,capture:true}));
